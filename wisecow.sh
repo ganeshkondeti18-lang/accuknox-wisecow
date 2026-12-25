@@ -1,46 +1,17 @@
 #!/usr/bin/env bash
+set -u
 
-SRVPORT=4499
-RSPFILE=response
+SRVPORT="${SRVPORT:-4499}"
+export PATH="/usr/games:$PATH"
 
-rm -f $RSPFILE
-mkfifo $RSPFILE
+echo "Wisecow listening on port $SRVPORT"
 
-get_api() {
-	read line
-	echo $line
-}
+while true
+do
+    BODY="$(fortune | cowsay)"
+    HTML="<html><body><pre>${BODY}</pre></body></html>"
+    LENGTH=$(printf '%s' "$HTML" | wc -c)
 
-handleRequest() {
-    # 1) Process the request
-	get_api
-	mod=`fortune`
-
-cat <<EOF > $RSPFILE
-HTTP/1.1 200
-
-
-<pre>`cowsay $mod`</pre>
-EOF
-}
-
-prerequisites() {
-	command -v cowsay >/dev/null 2>&1 &&
-	command -v fortune >/dev/null 2>&1 || 
-		{ 
-			echo "Install prerequisites."
-			exit 1
-		}
-}
-
-main() {
-	prerequisites
-	echo "Wisdom served on port=$SRVPORT..."
-
-	while [ 1 ]; do
-		cat $RSPFILE | nc -lN $SRVPORT | handleRequest
-		sleep 0.01
-	done
-}
-
-main
+    printf 'HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: %s\r\nConnection: close\r\n\r\n%s' "$LENGTH" "$HTML" |
+        nc -l -p "$SRVPORT" -q 1
+done
